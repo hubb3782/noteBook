@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星语 · 匿名留言墙</title>
+<style>
+  :root {
+    --pink: #f9a8d4;
+    --rose: #e8a0bf;
+    --lavender: #c4b5fd;
+    --gold: #fcd34d;
+    --deep: #0f0a2e;
+    --card-bg: rgba(255,255,255,0.06);
+    --glass: rgba(255,255,255,0.08);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'PingFang SC','Microsoft YaHei','Noto Sans SC',sans-serif;
+    min-height: 100vh;
+    background: #0a0820;
+    color: #eee;
+    overflow-x: hidden;
+  }
+
+  /* ===== Starry Canvas ===== */
+  #starCanvas {
+    position: fixed; top:0; left:0; width:100%; height:100%;
+    z-index: 0; pointer-events: none;
+  }
+
+  /* ===== Aurora overlay ===== */
+  .aurora {
+    position: fixed; top:0; left:0; width:100%; height:100%;
+    z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 30%, rgba(233,168,212,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 80% 70%, rgba(167,139,250,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 50% 20%, rgba(252,211,77,0.04) 0%, transparent 50%);
+  }
+
+  /* ===== Main container ===== */
+  .container {
+    position: relative; z-index: 1;
+    max-width: 780px; margin: 0 auto; padding: 24px 20px 120px;
+  }
+
+  /* ===== Header ===== */
+  .header {
+    text-align: center; padding: 50px 0 30px;
+  }
+  .header h1 {
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-weight: 700;
+    background: linear-gradient(135deg, #f9a8d4 0%, #c4b5fd 50%, #fcd34d 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-shadow: none;
+    letter-spacing: 0.08em;
+    animation: titleGlow 3s ease-in-out infinite;
+  }
+  @keyframes titleGlow {
+    0%,100% { filter: brightness(1); }
+    50% { filter: brightness(1.3); }
+  }
+  .header .subtitle {
+    margin-top: 8px; font-size: 0.95rem;
+    color: rgba(255,255,255,0.45); letter-spacing: 0.12em;
+  }
+
+  /* ===== Input Card ===== */
+  .input-card {
+    background: var(--card-bg);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 24px; padding: 24px;
+    margin-bottom: 28px;
+    transition: all 0.35s ease;
+  }
+  .input-card:focus-within {
+    border-color: rgba(249,168,212,0.40);
+    box-shadow: 0 0 40px rgba(249,168,212,0.10), 0 4px 24px rgba(0,0,0,0.20);
+  }
+  .input-card textarea {
+    width: 100%; min-height: 90px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 16px;
+    color: #eee; font-size: 1rem;
+    font-family: inherit; resize: none; outline: none;
+    transition: all 0.3s ease;
+    line-height: 1.7;
+  }
+  .input-card textarea::placeholder { color: rgba(255,255,255,0.25); }
+  .input-card textarea:focus {
+    border-color: rgba(249,168,212,0.35);
+    background: rgba(255,255,255,0.08);
+  }
+  .input-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 14px; gap: 12px;
+  }
+  .char-count {
+    font-size: 0.8rem; color: rgba(255,255,255,0.30);
+    white-space: nowrap;
+  }
+  .btn-send {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 28px;
+    border: none; border-radius: 50px;
+    background: linear-gradient(135deg, #e8a0bf, #c4b5fd);
+    color: #1a0a2e; font-size: 0.95rem; font-weight: 600;
+    cursor: pointer; letter-spacing: 0.04em;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 20px rgba(232,160,191,0.30);
+  }
+  .btn-send:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(232,160,191,0.45);
+  }
+  .btn-send:active { transform: scale(0.96); }
+
+  /* ===== Filter tabs ===== */
+  .tabs {
+    display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
+  }
+  .tab {
+    padding: 8px 20px; border-radius: 50px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.04);
+    color: rgba(255,255,255,0.55); font-size: 0.85rem;
+    cursor: pointer; transition: all 0.3s ease;
+    backdrop-filter: blur(12px);
+  }
+  .tab:hover { border-color: rgba(255,255,255,0.25); color: #ddd; }
+  .tab.active {
+    background: rgba(249,168,212,0.18);
+    border-color: rgba(249,168,212,0.45);
+    color: #f9a8d4;
+  }
+
+  /* ===== Messages Wall ===== */
+  .messages-wall {
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .msg-card {
+    background: var(--glass);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px; padding: 20px 22px;
+    position: relative;
+    animation: msgIn 0.5s ease both;
+    transition: all 0.35s ease;
+  }
+  .msg-card:hover {
+    border-color: rgba(255,255,255,0.18);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+  }
+  @keyframes msgIn {
+    from { opacity:0; transform: translateY(24px); }
+    to { opacity:1; transform: translateY(0); }
+  }
+  .msg-card .msg-meta {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 10px;
+  }
+  .msg-card .msg-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem; color: #fff; font-weight: 600;
+    flex-shrink: 0;
+  }
+  .msg-card .msg-author {
+    font-size: 0.85rem; color: rgba(255,255,255,0.55);
+  }
+  .msg-card .msg-time {
+    font-size: 0.75rem; color: rgba(255,255,255,0.30);
+    margin-left: auto;
+  }
+  .msg-card .msg-text {
+    font-size: 1rem; line-height: 1.75; color: #e8e8f0;
+    word-break: break-word; white-space: pre-wrap;
+  }
+  .msg-card .msg-del {
+    position: absolute; top: 12px; right: 16px;
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 1px solid rgba(255,100,100,0.35);
+    background: rgba(255,80,80,0.12);
+    color: rgba(255,150,150,0.9); font-size: 0.75rem;
+    cursor: pointer; display: none; align-items: center; justify-content: center;
+    transition: all 0.25s ease;
+    backdrop-filter: blur(8px);
+  }
+  .msg-card .msg-del:hover {
+    background: rgba(255,80,80,0.28);
+    border-color: rgba(255,100,100,0.7);
+  }
+  .msg-card.admin-mode .msg-del { display: flex; }
+
+  /* ===== Empty state ===== */
+  .empty-state {
+    text-align: center; padding: 60px 20px;
+    color: rgba(255,255,255,0.25);
+  }
+  .empty-state .empty-icon { font-size: 3rem; margin-bottom: 16px; }
+  .empty-state p { font-size: 0.95rem; line-height: 1.8; }
+
+  /* ===== Music Player ===== */
+  .music-player {
+    position: fixed; bottom: 28px; right: 28px; z-index: 10;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .music-toggle {
+    width: 50px; height: 50px; border-radius: 50%;
+    background: var(--glass); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: #f9a8d4; font-size: 1.3rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.35s ease;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.30);
+  }
+  .music-toggle:hover {
+    border-color: rgba(249,168,212,0.5);
+    box-shadow: 0 6px 28px rgba(232,160,191,0.20);
+  }
+  .music-toggle.playing {
+    animation: musicPulse 2s ease-in-out infinite;
+    border-color: rgba(249,168,212,0.6);
+  }
+  @keyframes musicPulse {
+    0%,100% { box-shadow: 0 4px 20px rgba(232,160,191,0.15); }
+    50% { box-shadow: 0 6px 36px rgba(232,160,191,0.35); }
+  }
+  .music-panel {
+    position: fixed; bottom: 90px; right: 28px; z-index: 9;
+    width: 290px;
+    background: rgba(18,14,38,0.92); backdrop-filter: blur(30px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 22px; padding: 22px;
+    box-shadow: 0 12px 48px rgba(0,0,0,0.40);
+    transform: translateY(20px) scale(0.92);
+    opacity: 0; visibility: hidden;
+    transition: all 0.35s cubic-bezier(0.16,1,0.3,1);
+    pointer-events: none;
+  }
+  .music-panel.open {
+    transform: translateY(0) scale(1);
+    opacity: 1; visibility: visible;
+    pointer-events: auto;
+  }
+  .music-panel .vinyl {
+    width: 120px; height: 120px; border-radius: 50%; margin: 0 auto 16px;
+    background: conic-gradient(from 0deg,
+      #1a1a2e 0deg 12deg, #2a1a3e 12deg 24deg,
+      #1a1a2e 24deg 36deg, #2a1a3e 36deg 48deg,
+      #1a1a2e 48deg 60deg, #2a1a3e 60deg 72deg,
+      #1a1a2e 72deg 84deg, #2a1a3e 84deg 96deg,
+      #1a1a2e 96deg 108deg, #2a1a3e 108deg 120deg,
+      #1a1a2e 120deg 132deg, #2a1a3e 132deg 144deg,
+      #1a1a2e 144deg 156deg, #2a1a3e 156deg 168deg,
+      #1a1a2e 168deg 180deg, #2a1a3e 180deg 192deg,
+      #1a1a2e 192deg 204deg, #2a1a3e 204deg 216deg,
+      #1a1a2e 216deg 228deg, #2a1a3e 228deg 240deg,
+      #1a1a2e 240deg 252deg, #2a1a3e 252deg 264deg,
+      #1a1a2e 264deg 276deg, #2a1a3e 276deg 288deg,
+      #1a1a2e 288deg 300deg, #2a1a3e 300deg 312deg,
+      #1a1a2e 312deg 324deg, #2a1a3e 324deg 336deg,
+      #1a1a2e 336deg 348deg, #2a1a3e 348deg 360deg
+    );
+    position: relative; box-shadow: 0 0 30px rgba(200,160,220,0.15);
+  }
+  .music-panel .vinyl.spinning { animation: spin 4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .music-panel .vinyl .hole {
+    position: absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #0f0a2e;
+    box-shadow: inset 0 0 4px rgba(0,0,0,0.6);
+  }
+  .music-panel .track-info {
+    text-align: center; margin-bottom: 14px;
+  }
+  .music-panel .track-title {
+    font-size: 0.95rem; color: #f9a8d4; font-weight: 600;
+  }
+  .music-panel .track-artist {
+    font-size: 0.75rem; color: rgba(255,255,255,0.35); margin-top: 2px;
+  }
+  .music-controls {
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+  }
+  .music-controls button {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.06);
+    color: #ddd; font-size: 0.85rem; cursor: pointer;
+    transition: all 0.25s ease; display: flex; align-items: center; justify-content: center;
+  }
+  .music-controls button:hover {
+    background: rgba(255,255,255,0.14); border-color: rgba(255,255,255,0.25);
+  }
+  .music-controls .btn-play {
+    width: 48px; height: 48px; font-size: 1.1rem;
+    background: linear-gradient(135deg, #e8a0bf, #c4b5fd);
+    border: none; color: #1a0a2e;
+    box-shadow: 0 4px 16px rgba(232,160,191,0.30);
+  }
+  .music-controls .btn-play:hover {
+    box-shadow: 0 6px 24px rgba(232,160,191,0.50);
+    background: linear-gradient(135deg, #f0b8d2, #d0c5ff);
+  }
+  .music-panel .playlist {
+    margin-top: 16px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 12px;
+  }
+  .music-panel .playlist-item {
+    padding: 10px 14px; border-radius: 12px; cursor: pointer;
+    font-size: 0.85rem; color: rgba(255,255,255,0.55);
+    transition: all 0.25s ease; display: flex; align-items: center; gap: 10px;
+  }
+  .music-panel .playlist-item:hover {
+    background: rgba(255,255,255,0.06); color: #ddd;
+  }
+  .music-panel .playlist-item.active {
+    background: rgba(249,168,212,0.12); color: #f9a8d4;
+  }
+  .music-panel .playlist-item .pl-num {
+    width: 22px; height:22px; border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem; flex-shrink: 0;
+  }
+  .music-panel .playlist-item.active .pl-num {
+    background: rgba(249,168,212,0.25);
+  }
+  .music-panel .visualizer {
+    display: flex; align-items: flex-end; justify-content: center;
+    gap: 3px; height: 32px; margin-bottom: 14px;
+  }
+  .music-panel .visualizer .bar {
+    width: 3px; border-radius: 2px;
+    background: linear-gradient(to top, #e8a0bf, #c4b5fd);
+    animation: vizBar 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes vizBar {
+    from { height: 4px; }
+    to { height: var(--h); }
+  }
+
+  /* ===== Admin ===== */
+  .admin-entry {
+    position: fixed; bottom: 28px; left: 28px; z-index: 10;
+    width: 42px; height: 42px; border-radius: 50%;
+    background: rgba(255,255,255,0.03); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.06);
+    color: rgba(255,255,255,0.22); font-size: 0.85rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all 0.35s ease;
+  }
+  .admin-entry:hover {
+    border-color: rgba(255,255,255,0.20); color: rgba(255,255,255,0.55);
+  }
+  .admin-entry.admin-active {
+    border-color: rgba(249,168,212,0.50); color: #f9a8d4;
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.60); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; visibility: hidden;
+    transition: all 0.3s ease;
+  }
+  .modal-overlay.open { opacity:1; visibility: visible; }
+  .modal {
+    background: rgba(22,16,44,0.96); backdrop-filter: blur(30px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px; padding: 32px; width: 340px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.50);
+    transform: translateY(20px); transition: all 0.35s cubic-bezier(0.16,1,0.3,1);
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal h3 {
+    font-size: 1.1rem; margin-bottom: 6px; color: #f9a8d4;
+  }
+  .modal .modal-hint {
+    font-size: 0.78rem; color: rgba(255,255,255,0.30); margin-bottom: 20px;
+  }
+  .modal input {
+    width: 100%; padding: 12px 16px; border-radius: 12px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.10);
+    color: #eee; font-size: 0.95rem; outline: none;
+    transition: all 0.3s ease;
+  }
+  .modal input:focus {
+    border-color: rgba(249,168,212,0.40);
+    background: rgba(255,255,255,0.10);
+  }
+  .modal .modal-btns {
+    display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end;
+  }
+  .modal .modal-btns button {
+    padding: 9px 22px; border-radius: 50px; font-size: 0.88rem;
+    cursor: pointer; transition: all 0.25s ease;
+    font-weight: 500;
+  }
+  .btn-cancel {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: #ccc;
+  }
+  .btn-cancel:hover { background: rgba(255,255,255,0.12); }
+  .btn-confirm {
+    background: linear-gradient(135deg, #e8a0bf, #c4b5fd);
+    border: none; color: #1a0a2e; font-weight: 600;
+  }
+  .btn-confirm:hover { box-shadow: 0 4px 16px rgba(232,160,191,0.40); }
+
+  /* ===== Toast ===== */
+  .toast {
+    position: fixed; top: 28px; left: 50%; transform: translateX(-50%); z-index: 200;
+    padding: 12px 28px; border-radius: 50px;
+    background: rgba(22,16,44,0.92); backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #eee; font-size: 0.88rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    animation: toastIn 0.4s ease, toastOut 0.4s ease 2.6s forwards;
+  }
+  @keyframes toastIn { from { opacity:0; transform: translateX(-50%) translateY(-12px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+  @keyframes toastOut { from { opacity:1; } to { opacity:0; transform: translateX(-50%) translateY(-12px); } }
+
+  /* ===== Responsive ===== */
+  @media (max-width:640px) {
+    .container { padding: 16px 12px 120px; }
+    .header { padding: 36px 0 20px; }
+    .music-player { bottom: 20px; right: 16px; }
+    .music-panel { right: 16px; bottom: 80px; width: 260px; padding: 18px; }
+    .admin-entry { bottom: 20px; left: 16px; }
+    .modal { width: 90vw; padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="starCanvas"></canvas>
+<div class="aurora"></div>
+
+<div class="container">
+  <!-- Header -->
+  <header class="header">
+    <h1>✨ 星语心愿</h1>
+    <p class="subtitle">在星海里，留下你想说的话</p>
+  </header>
+
+  <!-- Input Card -->
+  <div class="input-card">
+    <textarea id="msgInput" placeholder="写下你的心事、祝福、或任何想说的话…" maxlength="500"></textarea>
+    <div class="input-row">
+      <span class="char-count" id="charCount">0 / 500</span>
+      <button class="btn-send" onclick="postMessage()">
+        <span>✦</span> 留在星海
+      </button>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" data-sort="newest" onclick="switchSort('newest',this)">最新</div>
+    <div class="tab" data-sort="oldest" onclick="switchSort('oldest',this)">最早</div>
+    <div class="tab" data-sort="random" onclick="switchSort('random',this)">随机漂流</div>
+  </div>
+
+  <!-- Messages Wall -->
+  <div class="messages-wall" id="messagesWall">
+    <div class="empty-state">
+      <div class="empty-icon">🌌</div>
+      <p>还没有留言<br>写下第一条，点亮这片星海吧</p>
+    </div>
+  </div>
+</div>
+
+<!-- Music Player -->
+<div class="music-player">
+  <button class="music-toggle" id="musicToggle" onclick="toggleMusicPanel()" title="音乐">🎵</button>
+</div>
+<div class="music-panel" id="musicPanel">
+  <div class="visualizer" id="visualizer"></div>
+  <div class="vinyl" id="vinyl"><div class="hole"></div></div>
+  <div class="track-info">
+    <div class="track-title" id="trackTitle">一路向北</div>
+    <div class="track-artist" id="trackArtist">周杰伦</div>
+  </div>
+  <div class="music-controls">
+    <button onclick="prevTrack()" title="上一首">⏮</button>
+    <button class="btn-play" id="btnPlay" onclick="togglePlay()" title="播放/暂停">▶</button>
+    <button onclick="nextTrack()" title="下一首">⏭</button>
+  </div>
+  <div class="playlist" id="playlist"></div>
+</div>
+
+<!-- Admin Entry -->
+<button class="admin-entry" id="adminEntry" onclick="openAdminModal()" title="管理员">⚙</button>
+
+<!-- Admin Modal -->
+<div class="modal-overlay" id="adminModalOverlay">
+  <div class="modal" id="adminModal">
+    <h3>🔐 管理员入口</h3>
+    <p class="modal-hint" id="modalHint">请输入管理员密码</p>
+    <input type="password" id="adminPassword" placeholder="输入密码…" onkeydown="if(event.key==='Enter')adminLogin()">
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeAdminModal()">取消</button>
+      <button class="btn-confirm" id="adminBtnConfirm" onclick="adminLogin()">验证</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ======== CONFIG ========
+const BIN_ID = '019e7da5-c152-78eb-8f23-b0ee2b6fea5d';  // 数据仓 ID
+const ADMIN_PASSWORD = 'admin2026';
+const API_BASE = 'https://jsonblob.com/api/jsonBlob';
+const AVATAR_COLORS = [
+  '#f9a8d4','#c4b5fd','#fcd34d','#a5f3fc','#fda4af',
+  '#d8b4fe','#f0abfc','#93c5fd','#86efac','#fde68a'
+];
+const NICK_EMOJIS = ['🌟','🌙','🌸','🦋','✨','💫','🌺','🍀','🎐','🌊','🕊️','🍃','💜','🎵','❄️'];
+
+function rand(a,b) { return a + Math.random()*(b-a); }
+function pick(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
+function genId() { return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function genNick() { return '匿名'+pick(NICK_EMOJIS); }
+function genColor() { return pick(AVATAR_COLORS); }
+
+// ======== STATE ========
+let messages = [];
+let sortMode = 'newest';
+let isAdmin = false;
+let currentTrack = 0;
+let audio = null;
+let vizInterval = null;
+
+const playlist = [
+  { title:'一路向北', artist:'周杰伦', file:'north.mp3' },
+  { title:'恋人',     artist:'李荣浩', file:'lover.mp3' }
+];
+
+// ======== DATA STORE (jsonblob.com) ========
+// Priority: 1.URL param  2.Hardcoded config  3.localStorage  4.Auto-create
+function getBlobFromURL() {
+  const p = new URLSearchParams(location.search);
+  const id = p.get('b');
+  if (id) {
+    localStorage.setItem('starwords_blob', id);
+    if (history.replaceState) {
+      const url = new URL(location); url.searchParams.delete('b'); history.replaceState({}, '', url);
+    }
+    return id;
+  }
+  return null;
+}
+
+async function getBlobId() {
+  // 1. URL param (shared link)
+  const fromURL = getBlobFromURL();
+  if (fromURL) return fromURL;
+  // 2. Hardcoded
+  if (BIN_ID) return BIN_ID;
+  // 3. localStorage
+  const saved = localStorage.getItem('starwords_blob');
+  if (saved) return saved;
+  // 4. Auto-create
+  try {
+    const res = await fetch(API_BASE, { method:'POST', headers:{'Content-Type':'application/json'}, body:'[]' });
+    if (res.ok) {
+      const id = res.headers.get('X-jsonblob-id');
+      localStorage.setItem('starwords_blob', id);
+      showShareBanner(id);
+      return id;
+    }
+  } catch(e) { console.error('创建仓库失败:', e); }
+  return null;
+}
+
+function showShareBanner(blobId) {
+  const shareURL = `${location.origin}${location.pathname}?b=${blobId}`;
+  const banner = document.createElement('div');
+  banner.id = 'shareBanner';
+  banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:300;background:rgba(232,160,191,0.95);color:#1a0a2e;text-align:center;padding:12px 20px;font-size:0.85rem;line-height:1.6;';
+  banner.innerHTML = `
+    📋 复制以下<b>分享链接</b>发给朋友，即可多人共享留言板<br>
+    <input value="${shareURL}" readonly style="width:80%;max-width:500px;margin:6px 0;padding:6px 10px;border-radius:8px;border:1px solid rgba(0,0,0,0.2);font-size:0.78rem;text-align:center;background:rgba(255,255,255,0.7);" onclick="this.select();document.execCommand('copy');toast('链接已复制！')">
+    <br><span style="opacity:0.7">点击上方输入框自动复制，分享给朋友们～</span>
+    <button onclick="document.getElementById('shareBanner').remove()" style="position:absolute;top:8px;right:12px;background:none;border:none;color:#1a0a2e;font-size:1.2rem;cursor:pointer;opacity:0.6;">✕</button>
+  `;
+  document.body.insertBefore(banner, document.body.firstChild);
+}
+
+async function fetchMessages() {
+  try {
+    const id = await getBlobId();
+    if (!id) throw new Error('No blob');
+    const res = await fetch(`${API_BASE}/${id}`);
+    if (!res.ok) throw new Error('Fetch failed');
+    messages = await res.json() || [];
+  } catch(e) {
+    console.warn('远程获取失败，使用本地缓存:', e.message);
+    loadLocal();
+  }
+  if (!messages.length) loadLocal();
+}
+
+async function postToApi(msg) {
+  try {
+    const id = await getBlobId();
+    if (!id) throw new Error('No blob');
+    // Re-fetch to avoid overwriting others' messages
+    let latest = [];
+    try {
+      const fres = await fetch(`${API_BASE}/${id}`);
+      if (fres.ok) latest = await fres.json() || [];
+    } catch(e) {}
+    latest.unshift(msg);
+    const trimmed = latest.slice(0, 500);
+    const res = await fetch(`${API_BASE}/${id}`, {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(trimmed)
+    });
+    if (!res.ok) throw new Error('Save failed');
+    messages = trimmed;
+    saveLocal();
+    return { success: true };
+  } catch(e) {
+    messages.unshift(msg);
+    saveLocal();
+    return { success: true, local: true };
+  }
+}
+
+async function deleteFromApi(msgId) {
+  try {
+    const id = await getBlobId();
+    if (!id) throw new Error('No blob');
+    messages = messages.filter(m=>m.id!==msgId);
+    await fetch(`${API_BASE}/${id}`, {
+      method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(messages)
+    });
+    saveLocal();
+    return { success: true };
+  } catch(e) {
+    saveLocal();
+    return { success: true, local: true };
+  }
+}
+
+function loadLocal() {
+  try { const raw = localStorage.getItem('starwords_msgs'); if (raw) messages = JSON.parse(raw); } catch(e) {}
+}
+function saveLocal() {
+  try { localStorage.setItem('starwords_msgs', JSON.stringify(messages)); } catch(e) {}
+}
+
+// ======== RENDER ========
+function renderMessages() {
+  const wall = document.getElementById('messagesWall');
+  const empty = wall.querySelector('.empty-state');
+
+  let sorted = [...messages];
+  if (sortMode==='newest') sorted.sort((a,b)=>b.time-a.time);
+  else if (sortMode==='oldest') sorted.sort((a,b)=>a.time-b.time);
+  else if (sortMode==='random') sorted = shuffle([...sorted]);
+
+  if (!sorted.length) {
+    wall.innerHTML = '';
+    wall.appendChild(empty);
+    return;
+  }
+
+  wall.innerHTML = sorted.map((m,i)=>{
+    return `
+    <div class="msg-card${isAdmin?' admin-mode':''}" style="animation-delay:${i*0.04}s" data-id="${m.id}">
+      <div class="msg-meta">
+        <div class="msg-avatar" style="background:${m.color||genColor()}">${(m.nick||'匿名')[0]}</div>
+        <span class="msg-author">${escHtml(m.nick||'匿名')}</span>
+        <span class="msg-time">${fmtTime(m.time)}</span>
+      </div>
+      <div class="msg-text">${escHtml(m.text)}</div>
+      ${isAdmin ? `<button class="msg-del" onclick="event.stopPropagation();deleteMessage('${m.id}')" title="删除">✕</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const diff = now - d;
+  if (diff < 60000) return '刚刚';
+  if (diff < 3600000) return Math.floor(diff/60000)+'分钟前';
+  if (diff < 86400000) return Math.floor(diff/3600000)+'小时前';
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const dd = String(d.getDate()).padStart(2,'0');
+  const hh = String(d.getHours()).padStart(2,'0');
+  const min = String(d.getMinutes()).padStart(2,'0');
+  return `${mm}-${dd} ${hh}:${min}`;
+}
+
+function shuffle(arr) {
+  for (let i=arr.length-1;i>0;i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+// ======== ACTIONS ========
+async function postMessage() {
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text) return toast('请写点什么吧 ✨');
+  if (text.length > 500) return toast('留言不能超过500字哦');
+
+  const msg = {
+    id: genId(),
+    nick: genNick(),
+    color: genColor(),
+    text: text,
+    time: Date.now()
+  };
+
+  const result = await postToApi(msg);
+  if (result.success || result.local) {
+    if (!result.local) messages.unshift(msg);
+    input.value = '';
+    updateCharCount();
+    renderMessages();
+    toast('你的留言已化作一颗星 🌟');
+  } else {
+    toast('发送失败，请稍后再试');
+  }
+}
+
+async function deleteMessage(id) {
+  if (!isAdmin) return;
+  if (!confirm('确定要删除这条留言吗？此操作不可撤销。')) return;
+  const result = await deleteFromApi(id);
+  if (result.success || result.local) {
+    messages = messages.filter(m=>m.id!==id);
+    renderMessages();
+    toast('留言已删除');
+  } else {
+    toast('删除失败');
+  }
+}
+
+function switchSort(mode, el) {
+  sortMode = mode;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderMessages();
+}
+
+// ======== ADMIN ========
+function openAdminModal() {
+  if (isAdmin) {
+    exitAdmin();
+    return;
+  }
+  document.getElementById('adminModalOverlay').classList.add('open');
+  document.getElementById('adminPassword').value = '';
+  document.getElementById('adminPassword').focus();
+  document.getElementById('modalHint').textContent = '请输入管理员密码';
+  document.getElementById('adminBtnConfirm').textContent = '验证';
+}
+
+function closeAdminModal() {
+  document.getElementById('adminModalOverlay').classList.remove('open');
+}
+
+function adminLogin() {
+  const pwd = document.getElementById('adminPassword').value.trim();
+  if (!pwd) return toast('请输入密码');
+  const valid = (pwd === ADMIN_PASSWORD);
+
+  if (valid) {
+    isAdmin = true;
+    sessionStorage.setItem('starwords_admin','true');
+    closeAdminModal();
+    renderMessages();
+    document.getElementById('adminEntry').classList.add('admin-active');
+    document.getElementById('adminEntry').innerHTML = '🔓';
+    toast('已进入管理模式');
+  } else {
+    document.getElementById('modalHint').textContent = '密码错误，请重试';
+    document.getElementById('adminPassword').value = '';
+    document.getElementById('adminPassword').focus();
+  }
+}
+
+function exitAdmin() {
+  isAdmin = false;
+  sessionStorage.removeItem('starwords_admin');
+  renderMessages();
+  document.getElementById('adminEntry').classList.remove('admin-active');
+  document.getElementById('adminEntry').innerHTML = '⚙';
+  toast('已退出管理模式');
+}
+
+// Check saved admin state
+function checkAdminState() {
+  if (sessionStorage.getItem('starwords_admin')==='true') {
+    isAdmin = true;
+    document.getElementById('adminEntry').classList.add('admin-active');
+    document.getElementById('adminEntry').innerHTML = '🔓';
+  }
+}
+
+// ======== CHAR COUNT ========
+function updateCharCount() {
+  const len = document.getElementById('msgInput').value.length;
+  document.getElementById('charCount').textContent = len + ' / 500';
+  document.getElementById('charCount').style.color = len > 450
+    ? 'rgba(255,150,150,0.7)' : len > 300
+    ? 'rgba(255,255,255,0.40)' : 'rgba(255,255,255,0.30)';
+}
+
+document.getElementById('msgInput').addEventListener('input', updateCharCount);
+
+// ======== TOAST ========
+function toast(msg) {
+  const existing = document.querySelector('.toast');
+  if (existing) existing.remove();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(), 3200);
+}
+
+// ======== MUSIC PLAYER ========
+function initMusic() {
+  audio = new Audio();
+  audio.volume = 0.5;
+
+  // build playlist UI
+  const plEl = document.getElementById('playlist');
+  plEl.innerHTML = playlist.map((t,i)=>`
+    <div class="playlist-item${i===currentTrack?' active':''}" onclick="playTrack(${i})">
+      <span class="pl-num">${i+1}</span> ${t.title} — ${t.artist}
+    </div>
+  `).join('');
+
+  // visualizer bars
+  const vizEl = document.getElementById('visualizer');
+  for (let i=0;i<16;i++) {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.setProperty('--h', rand(14,32)+'px');
+    bar.style.animationDelay = rand(0,0.5)+'s';
+    bar.style.animationDuration = rand(0.4,0.9)+'s';
+    vizEl.appendChild(bar);
+  }
+
+  audio.addEventListener('play', ()=>{
+    document.getElementById('musicToggle').classList.add('playing');
+    document.getElementById('btnPlay').textContent = '⏸';
+    document.getElementById('vinyl').classList.add('spinning');
+    startViz();
+  });
+  audio.addEventListener('pause', ()=>{
+    document.getElementById('musicToggle').classList.remove('playing');
+    document.getElementById('btnPlay').textContent = '▶';
+    document.getElementById('vinyl').classList.remove('spinning');
+    stopViz();
+  });
+  audio.addEventListener('ended', nextTrack);
+  audio.addEventListener('error', ()=>{
+    toast('音频加载失败');
+    stopViz();
+  });
+
+  updateTrackInfo();
+}
+
+function playTrack(i) {
+  currentTrack = i;
+  audio.src = playlist[i].file;
+  audio.load();
+  audio.play().catch(()=>{});
+  updateTrackInfo();
+
+  // update playlist UI
+  document.querySelectorAll('.playlist-item').forEach((el,j)=>{
+    el.classList.toggle('active', j===i);
+  });
+}
+
+function togglePlay() {
+  if (!audio.src) {
+    playTrack(currentTrack);
+    return;
+  }
+  if (audio.paused) {
+    audio.play().catch(()=>{});
+  } else {
+    audio.pause();
+  }
+}
+
+function nextTrack() {
+  currentTrack = (currentTrack+1) % playlist.length;
+  playTrack(currentTrack);
+}
+
+function prevTrack() {
+  currentTrack = (currentTrack-1+playlist.length) % playlist.length;
+  playTrack(currentTrack);
+}
+
+function updateTrackInfo() {
+  const t = playlist[currentTrack];
+  document.getElementById('trackTitle').textContent = t.title;
+  document.getElementById('trackArtist').textContent = t.artist;
+}
+
+function startViz() {
+  stopViz();
+  vizInterval = setInterval(()=>{
+    document.querySelectorAll('#visualizer .bar').forEach(bar=>{
+      bar.style.setProperty('--h', rand(8,34)+'px');
+    });
+  }, 200);
+}
+
+function stopViz() {
+  if (vizInterval) { clearInterval(vizInterval); vizInterval = null; }
+}
+
+function toggleMusicPanel() {
+  const panel = document.getElementById('musicPanel');
+  panel.classList.toggle('open');
+}
+
+// Close music panel on outside click
+document.addEventListener('click',(e)=>{
+  const panel = document.getElementById('musicPanel');
+  const toggle = document.getElementById('musicToggle');
+  if (!panel.contains(e.target) && !toggle.contains(e.target) && panel.classList.contains('open')) {
+    panel.classList.remove('open');
+  }
+});
+
+// ======== STAR CANVAS ========
+function initStars() {
+  const canvas = document.getElementById('starCanvas');
+  const ctx = canvas.getContext('2d');
+  let cw,ch;
+
+  const stars = [];
+  const hearts = [];
+  const STAR_COUNT = 120;
+  const HEART_COUNT = 15;
+
+  function resize() {
+    cw = canvas.width = window.innerWidth;
+    ch = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  for (let i=0;i<STAR_COUNT;i++) {
+    stars.push({
+      x: rand(0,cw), y: rand(0,ch),
+      r: rand(0.6,2.2),
+      twinkleSpeed: rand(0.005,0.025),
+      twinkleOffset: rand(0,Math.PI*2),
+      opacity: rand(0.3,1)
+    });
+  }
+
+  for (let i=0;i<HEART_COUNT;i++) {
+    hearts.push({
+      x: rand(0,cw), y: rand(0,ch),
+      size: rand(6,16),
+      speed: rand(0.3,1.0),
+      drift: rand(-0.3,0.3),
+      opacity: rand(0.15,0.45),
+      wobbleOffset: rand(0,Math.PI*2),
+      wobbleSpeed: rand(0.01,0.03)
+    });
+  }
+
+  function drawHeart(cx,cy,size,alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#f9a8d4';
+    ctx.beginPath();
+    const s = size/16;
+    ctx.moveTo(cx,cy+size*0.35);
+    for (let t=0;t<=Math.PI*2;t+=0.05) {
+      const x = 16*Math.pow(Math.sin(t),3);
+      const y = -(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
+      ctx.lineTo(cx+x*s, cy+y*s);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  let frame = 0;
+  function animate() {
+    frame++;
+    ctx.clearRect(0,0,cw,ch);
+
+    // Stars
+    stars.forEach(s=>{
+      const alpha = s.opacity * (0.6+0.4*Math.sin(frame*s.twinkleSpeed+s.twinkleOffset));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+      ctx.fill();
+
+      // glow for some
+      if (s.r > 1.4 && alpha > 0.7) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r*2.5, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(249,168,212,${alpha*0.12})`;
+        ctx.fill();
+      }
+    });
+
+    // Hearts
+    hearts.forEach(heart=>{
+      heart.y -= heart.speed;
+      heart.x += heart.drift + Math.sin(frame*heart.wobbleSpeed+heart.wobbleOffset)*0.3;
+      if (heart.y < -30) { heart.y = ch + rand(30,60); heart.x = rand(0,cw); }
+      if (heart.x < -20) heart.x = cw+20;
+      if (heart.x > cw+20) heart.x = -20;
+      drawHeart(heart.x, heart.y, heart.size, heart.opacity*(0.7+0.3*Math.sin(frame*0.02+heart.wobbleOffset)));
+    });
+
+    requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+// ======== KEYBOARD SHORTCUT ========
+document.addEventListener('keydown',(e)=>{
+  if (e.ctrlKey && e.key==='Enter') {
+    postMessage();
+  }
+});
+
+// ======== INIT ========
+async function init() {
+  initStars();
+  initMusic();
+  checkAdminState();
+  await fetchMessages();
+  renderMessages();
+
+  // Sync every 90s (under JSONHosting 100 req/h limit)
+  setInterval(async ()=>{
+    await fetchMessages();
+    renderMessages();
+  }, 90000);
+}
+
+init();
+</script>
+</body>
+</html>
